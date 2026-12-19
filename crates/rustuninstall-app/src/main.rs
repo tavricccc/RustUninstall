@@ -479,4 +479,213 @@ mod ui_tests {
         ctx.frame(&mut canvas, &mut app);
         ctx.frame(&mut canvas, &mut app);
     }
+
+    fn make_badge_icon(r: u8, g: u8, b: u8) -> Bitmap {
+        let mut rgba = vec![0u8; 32 * 32 * 4];
+        for y in 0..32usize {
+            for x in 0..32usize {
+                let dx = (x as f32 - 15.5).abs();
+                let dy = (y as f32 - 15.5).abs();
+                let inside = (dx <= 13.0 && dy <= 13.0)
+                    && !((dx > 9.0 && dy > 9.0)
+                        && ((dx - 9.0).hypot(dy - 9.0) > 4.0));
+                if inside {
+                    let i = (y * 32 + x) * 4;
+                    let inner = dx <= 5.5 && dy <= 5.5;
+                    if inner {
+                        rgba[i] = 255;
+                        rgba[i + 1] = 255;
+                        rgba[i + 2] = 255;
+                        rgba[i + 3] = 230;
+                    } else {
+                        rgba[i] = r;
+                        rgba[i + 1] = g;
+                        rgba[i + 2] = b;
+                        rgba[i + 3] = 255;
+                    }
+                }
+            }
+        }
+        Bitmap::from_rgba(32, 32, rgba).unwrap()
+    }
+
+    fn readme_apps() -> (Vec<InstalledApp>, Vec<(String, Bitmap)>) {
+        let specs: &[(&str, &str, &str, &str, u32, u64, &str, (u8, u8, u8))] = &[
+            ("1", "7-Zip", "Igor Pavlov", "24.09 (x64)", 20260112, 5_640_000, r"C:\Program Files\7-Zip", (48, 56, 70)),
+            ("2", "Blender", "Blender Foundation", "4.3.2", 20260204, 1_180_000_000, r"C:\Program Files\Blender Foundation\Blender 4.3", (232, 125, 48)),
+            ("3", "Discord", "Discord Inc.", "1.0.9182", 20251120, 412_000_000, r"C:\Users\User\AppData\Local\Discord", (88, 101, 242)),
+            ("4", "Git", "The Git Development Community", "2.48.1", 20260128, 348_000_000, r"C:\Program Files\Git", (240, 80, 50)),
+            ("5", "Mozilla Firefox", "Mozilla", "135.0.1", 20260218, 286_000_000, r"C:\Program Files\Mozilla Firefox", (255, 113, 57)),
+            ("6", "Node.js", "Node.js Foundation", "22.13.1", 20260119, 98_500_000, r"C:\Program Files\nodejs", (95, 160, 78)),
+            ("7", "OBS Studio", "OBS Project", "31.0.1", 20251208, 392_000_000, r"C:\Program Files\obs-studio", (42, 46, 56)),
+            ("8", "Python 3.13", "Python Software Foundation", "3.13.2", 20260201, 142_000_000, r"C:\Users\User\AppData\Local\Programs\Python\Python313", (55, 118, 171)),
+            ("9", "RustTree", "tavricccc", "0.1.1", 20260219, 6_200_000, r"C:\Program Files\RustTree", (55, 104, 200)),
+            ("10", "Steam", "Valve Corporation", "2.10.91.91", 20250914, 1_450_000_000, r"C:\Program Files (x86)\Steam", (27, 40, 56)),
+            ("11", "Visual Studio Code", "Microsoft Corporation", "1.97.2", 20260215, 428_000_000, r"C:\Users\User\AppData\Local\Programs\Microsoft VS Code", (0, 122, 204)),
+            ("12", "VLC media player", "VideoLAN", "3.0.21", 20251003, 128_000_000, r"C:\Program Files\VideoLAN\VLC", (255, 136, 0)),
+        ];
+        let mut apps = Vec::new();
+        let mut icons = Vec::new();
+        for &(id, name, publisher, ver, raw_date, size, loc, (r, g, b)) in specs {
+            let y = raw_date / 10000;
+            let m = (raw_date / 100) % 100;
+            let d = raw_date % 100;
+            apps.push(InstalledApp {
+                id: id.into(),
+                registry_hive: RegistryHive::Hklm64,
+                registry_subkey: name.into(),
+                registry_full_path: RegistryHive::Hklm64.full_key_path(name),
+                display_name: name.into(),
+                publisher: Some(publisher.into()),
+                display_version: Some(ver.into()),
+                install_date: Some(format!("{y:04}-{m:02}-{d:02}")),
+                install_date_raw: raw_date,
+                estimated_size_bytes: size,
+                install_location: Some(loc.into()),
+                inferred_install_location: false,
+                uninstall_string: Some(format!(r#""{loc}\uninstall.exe""#)),
+                quiet_uninstall_string: None,
+                display_icon: None,
+                msi_product_code: None,
+                url_info_about: None,
+                is_system_component: false,
+                is_windows_update: false,
+                is_windows_installer: false,
+            });
+            icons.push((id.into(), make_badge_icon(r, g, b)));
+        }
+        (apps, icons)
+    }
+
+    fn write_bmp(path: &str, shot: &cpui::Snapshot) {
+        use std::io::Write;
+        let bytes = (shot.pixels.len() * 4) as u32;
+        let mut file = std::io::BufWriter::new(std::fs::File::create(path).expect("create image"));
+        let mut header = b"BM".to_vec();
+        for v in [54 + bytes, 0, 54, 40, shot.width] {
+            header.extend(v.to_le_bytes());
+        }
+        header.extend((-(shot.height as i32)).to_le_bytes());
+        header.extend([1, 0, 32, 0]);
+        for v in [0, bytes, 0, 0, 0, 0] {
+            header.extend(v.to_le_bytes());
+        }
+        file.write_all(&header).expect("write header");
+        for pixel in &shot.pixels {
+            file.write_all(&pixel.to_le_bytes()).expect("write pixels");
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn render_readme_screenshots() {
+        let out_dir = std::env::var("RUSTUNINSTALL_SHOT_DIR").unwrap_or_else(|_| "docs".into());
+        std::fs::create_dir_all(&out_dir).expect("create docs dir");
+
+        let (apps, icons) = readme_apps();
+        let w = 960.0;
+        let h = 580.0;
+
+        for (lang, suffix) in [(Lang::En, ""), (Lang::ZhTw, ".zh-TW")] {
+            for (dark, dark_suffix) in [(false, ""), (true, "-dark")] {
+                let mut app = RustUninstallApp::new(false);
+                app.state.elevated = true;
+                app.state.lang = lang;
+                app.state.appearance = if dark {
+                    cpui::Appearance::Dark
+                } else {
+                    cpui::Appearance::Light
+                };
+                app.state.load_apps(apps.clone());
+                for (id, bmp) in &icons {
+                    app.state.icons.insert(id.clone(), bmp.clone());
+                }
+                app.state.selected_id = Some("11".into()); // Visual Studio Code
+
+                let theme = if dark {
+                    palette::dark_theme()
+                } else {
+                    palette::light_theme()
+                };
+                let mut canvas = Offscreen::new(w, h, 1.5).expect("offscreen");
+                let mut ctx = Context::new(theme);
+                ctx.set_locale(lang.cpui_locale());
+                for _ in 0..4 {
+                    ctx.frame(&mut canvas, &mut app);
+                }
+                write_bmp(
+                    &format!("{out_dir}/screenshot{dark_suffix}{suffix}.bmp"),
+                    canvas.snapshot(),
+                );
+            }
+
+            // Leftovers review screenshot (light theme).
+            let mut app = RustUninstallApp::new(false);
+            app.state.elevated = true;
+            app.state.lang = lang;
+            app.state.appearance = cpui::Appearance::Light;
+            app.state.load_apps(apps.clone());
+            app.state.view = ViewMode::Leftovers(state::LeftoversState {
+                app_name: "OBS Studio".into(),
+                items: vec![
+                    LeftoverItem {
+                        kind: LeftoverKind::Directory,
+                        confidence: Confidence::High,
+                        path: r"C:\Program Files\obs-studio".into(),
+                        value_name: None,
+                        size_bytes: 18_400_000,
+                        reason: LeftoverReason::RemainingInstallDir,
+                        checked: true,
+                    },
+                    LeftoverItem {
+                        kind: LeftoverKind::Shortcut,
+                        confidence: Confidence::High,
+                        path: r"C:\Users\User\Desktop\OBS Studio.lnk".into(),
+                        value_name: None,
+                        size_bytes: 2_048,
+                        reason: LeftoverReason::DeadShortcut,
+                        checked: true,
+                    },
+                    LeftoverItem {
+                        kind: LeftoverKind::RegistryKey,
+                        confidence: Confidence::High,
+                        path: r"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\OBS Studio".into(),
+                        value_name: None,
+                        size_bytes: 0,
+                        reason: LeftoverReason::RemainingUninstallKey,
+                        checked: true,
+                    },
+                    LeftoverItem {
+                        kind: LeftoverKind::Directory,
+                        confidence: Confidence::Medium,
+                        path: r"C:\Users\User\AppData\Roaming\obs-studio".into(),
+                        value_name: None,
+                        size_bytes: 4_850_000,
+                        reason: LeftoverReason::AppDataMatch,
+                        checked: false,
+                    },
+                    LeftoverItem {
+                        kind: LeftoverKind::RegistryKey,
+                        confidence: Confidence::Medium,
+                        path: r"HKEY_CURRENT_USER\Software\OBS Studio".into(),
+                        value_name: None,
+                        size_bytes: 0,
+                        reason: LeftoverReason::SoftwareRegistryMatch,
+                        checked: false,
+                    },
+                ],
+                permanent_delete: false,
+            });
+            let mut canvas = Offscreen::new(w, h, 1.5).expect("offscreen");
+            let mut ctx = Context::new(palette::light_theme());
+            ctx.set_locale(lang.cpui_locale());
+            for _ in 0..4 {
+                ctx.frame(&mut canvas, &mut app);
+            }
+            write_bmp(
+                &format!("{out_dir}/leftovers{suffix}.bmp"),
+                canvas.snapshot(),
+            );
+        }
+    }
 }
