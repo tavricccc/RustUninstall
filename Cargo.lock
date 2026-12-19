@@ -1802,7 +1802,7 @@ dependencies = [
 
 [[package]]
 name = "rustuninstall-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cpui",
  "rustuninstall-core",
@@ -1813,7 +1813,7 @@ dependencies = [
 
 [[package]]
 name = "rustuninstall-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "windows",
  "windows-sys 0.59.0",
