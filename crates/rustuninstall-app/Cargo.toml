@@ -1,0 +1,15 @@
+[package]
+name = "rustuninstall-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+cpui = "0.4"
+rustuninstall-core = { path = "../rustuninstall-core" }
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
