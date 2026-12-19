@@ -1,4 +1,4 @@
-"""Draws the app icon: three app tiles and a remove mark.
+"""Draws the app icon: a two-tone bin on a transparent background.
 
     python packaging/icon.py      (needs Pillow)
 """
@@ -13,22 +13,20 @@ SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 WINDOW_SIZE = 64
 OVERSAMPLE = 8
 
-# Tiles on a 16 x 16 grid as (left, top, right, bottom, color), so small sizes stay crisp.
-TILES = [
-    (1, 1, 8, 8, "#3B6FD4"),
-    (9, 1, 15, 8, "#7FA6EC"),
-    (1, 9, 8, 15, "#6FB886"),
-    (9, 11, 15, 13, "#D9A93F"),
-]
-
-
 def draw(size: int) -> Image.Image:
     scale = size * OVERSAMPLE / 16
     image = Image.new("RGBA", (size * OVERSAMPLE,) * 2)
     canvas = ImageDraw.Draw(image)
-    for left, top, right, bottom, color in TILES:
+
+    def rounded(left, top, right, bottom, radius, color):
         box = [left * scale, top * scale, right * scale - 1, bottom * scale - 1]
-        canvas.rounded_rectangle(box, radius=0.9 * scale, fill=color)
+        canvas.rounded_rectangle(box, radius=radius * scale, fill=color)
+
+    rounded(6, 1, 10, 4, 0.9, "#7FA6EC")
+    rounded(1, 3, 15, 5, 1, "#7FA6EC")
+    rounded(3, 6, 13, 15, 1.5, "#3B6FD4")
+    for x in (6, 9):
+        rounded(x, 8, x + 1, 13, 0.5, (0, 0, 0, 0))
     return image.resize((size, size), Image.Resampling.LANCZOS)
 
 
