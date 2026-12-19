@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use cpui::{Appearance, Waker};
 use rustuninstall_core::{
@@ -14,7 +14,11 @@ use rustuninstall_core::{
 use crate::i18n::Lang;
 use crate::settings::Settings;
 
-const NOTICE_TTL: Duration = Duration::from_secs(5);
+#[derive(Debug, Clone)]
+pub struct InfoModal {
+    pub title: String,
+    pub message: String,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AppScope {
@@ -153,8 +157,8 @@ pub struct AppState {
     pub loading: bool,
     pub loading_started_at: Option<Instant>,
     pub pending_force_app: Option<InstalledApp>,
-
-    notice: Option<(String, Instant)>,
+    pub pending_info: Option<InfoModal>,
+    pub open_info_dialog: bool,
 
     load_rx: Option<Receiver<Vec<InstalledApp>>>,
     uninstall_rx: Option<Receiver<UninstallJobResult>>,
@@ -180,7 +184,8 @@ impl AppState {
             loading: false,
             loading_started_at: None,
             pending_force_app: None,
-            notice: None,
+            pending_info: None,
+            open_info_dialog: false,
             load_rx: None,
             uninstall_rx: None,
             delete_rx: None,
@@ -209,17 +214,12 @@ impl AppState {
         self.appearance
     }
 
-    pub fn set_notice(&mut self, msg: impl Into<String>) {
-        self.notice = Some((msg.into(), Instant::now()));
-    }
-
-    pub fn active_notice(&self) -> Option<&str> {
-        let (msg, at) = self.notice.as_ref()?;
-        if at.elapsed() < NOTICE_TTL {
-            Some(msg.as_str())
-        } else {
-            None
-        }
+    pub fn show_info(&mut self, title: impl Into<String>, message: impl Into<String>) {
+        self.pending_info = Some(InfoModal {
+            title: title.into(),
+            message: message.into(),
+        });
+        self.open_info_dialog = true;
     }
 
     pub fn is_busy(&self) -> bool {
@@ -324,7 +324,8 @@ impl AppState {
     /// (skips official uninstaller, immediately scans leftovers).
     pub fn start_uninstall(&mut self, app: InstalledApp, force: bool, waker: Waker) {
         if !force && app.preferred_uninstall_string(false).is_none() {
-            self.set_notice(self.lang.tr().notice_no_uninstaller);
+            let tr = self.lang.tr();
+            self.show_info(tr.info_no_uninstaller_title, tr.notice_no_uninstaller);
             return;
         }
 
@@ -428,7 +429,10 @@ impl AppState {
                 } => {
                     if leftovers.is_empty() {
                         self.view = ViewMode::AppList;
-                        self.set_notice(self.lang.format_no_leftovers(&app_name));
+                        self.show_info(
+                            self.lang.tr().info_clean_title,
+                            self.lang.format_no_leftovers(&app_name),
+                        );
                         self.refresh_apps(waker.clone());
                     } else {
                         self.view = ViewMode::Leftovers(LeftoversState {
@@ -444,7 +448,10 @@ impl AppState {
                 }
                 UninstallJobResult::Failed(err) => {
                     self.view = ViewMode::AppList;
-                    self.set_notice(self.lang.format_uninstall_failed(&err));
+                    self.show_info(
+                        self.lang.tr().info_error_title,
+                        self.lang.format_uninstall_failed(&err),
+                    );
                 }
             }
         }
@@ -454,12 +461,15 @@ impl AppState {
         {
             self.delete_rx = None;
             self.view = ViewMode::AppList;
-            self.set_notice(self.lang.format_removal_done(
-                report.removed_files,
-                report.removed_registry,
-                report.failed.len(),
-                report.backup_path.is_some(),
-            ));
+            self.show_info(
+                self.lang.tr().info_removal_done_title,
+                self.lang.format_removal_done(
+                    report.removed_files,
+                    report.removed_registry,
+                    report.failed.len(),
+                    report.backup_path.is_some(),
+                ),
+            );
             self.refresh_apps(waker);
         }
 

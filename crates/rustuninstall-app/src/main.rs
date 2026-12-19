@@ -19,6 +19,7 @@ use settings::{Settings, SettingsFile};
 use state::{AppState, ViewMode};
 
 const PAGE_ROWS: usize = 12;
+const INFO_DIALOG: &str = "info_dialog";
 
 struct RustUninstallApp {
     state: AppState,
@@ -79,6 +80,7 @@ impl App for RustUninstallApp {
 
         show_force_removal_dialog(ui, &mut self.state);
         show_remove_confirm_dialog(ui, &mut self.state);
+        show_info_dialog(ui, &mut self.state);
 
         if let Some(settings) = &mut self.settings {
             settings.sync(ui, &self.state);
@@ -87,7 +89,10 @@ impl App for RustUninstallApp {
 }
 
 fn handle_keys(ui: &mut Ui<'_>, state: &mut AppState) {
-    if ui.is_dialog_open(FORCE_DIALOG) || ui.is_dialog_open(REMOVE_DIALOG) {
+    if ui.is_dialog_open(FORCE_DIALOG)
+        || ui.is_dialog_open(REMOVE_DIALOG)
+        || ui.is_dialog_open(INFO_DIALOG)
+    {
         return;
     }
 
@@ -168,22 +173,39 @@ fn handle_keys(ui: &mut Ui<'_>, state: &mut AppState) {
     apply_actions(ui, state, actions);
 }
 
+fn show_info_dialog(ui: &mut Ui<'_>, state: &mut AppState) {
+    if std::mem::take(&mut state.open_info_dialog) {
+        ui.open_dialog(INFO_DIALOG);
+    }
+    let Some(info) = state.pending_info.clone() else {
+        return;
+    };
+    let tr = state.lang.tr();
+    let mut close = false;
+    ui.dialog(INFO_DIALOG).title(&info.title).children(|ui| {
+        ui.text(&info.message).text_sm().muted();
+        ui.row().w_fill().pt(12).children(|ui| {
+            ui.spacer();
+            if ui.button(tr.btn_ok).primary().small().clicked() {
+                close = true;
+            }
+        });
+    });
+    if close || ui.dialog_dismissed(INFO_DIALOG) {
+        ui.close_dialog(INFO_DIALOG);
+        state.pending_info = None;
+    }
+}
+
 fn show_status_bar(ui: &mut Ui<'_>, state: &mut AppState) {
     let theme = ui.theme();
     let lang = state.lang;
     let tr = lang.tr();
-    let notice = state.active_notice().map(str::to_string);
     let mut toggle_lang = false;
 
     ui.row().w_fill().h(28).px(16).gap(10).children(|ui| {
-        // Left: active notice > selected app location > clean app count & total size.
-        if let Some(msg) = notice {
-            ui.text(msg)
-                .text_sm()
-                .text_color(theme.accent)
-                .truncate()
-                .w_fill();
-        } else if let Some(app) = state.selected_app() {
+        // Left: selected app location > clean app count & total size (never hijacked by notices).
+        if let Some(app) = state.selected_app() {
             let path = app
                 .install_location
                 .as_ref()
@@ -242,6 +264,17 @@ fn show_status_bar(ui: &mut Ui<'_>, state: &mut AppState) {
 }
 
 fn main() -> Result<(), cpui::Error> {
+    let no_elevate = std::env::args().any(|a| a == "--no-elevate");
+    if cfg!(windows)
+        && !no_elevate
+        && !rustuninstall_core::is_elevated()
+        && rustuninstall_core::try_relaunch_elevated()
+    {
+        return Ok(());
+    }
+    // User declined UAC or `--no-elevate` was passed: continue in standard mode with the
+    // unobtrusive warning icon in the bottom-right corner.
+
     let settings_file = SettingsFile::open();
     let settings = settings_file
         .as_ref()

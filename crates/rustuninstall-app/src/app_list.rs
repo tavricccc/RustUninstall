@@ -289,15 +289,12 @@ pub fn apply_actions(ui: &mut Ui<'_>, state: &mut AppState, actions: Vec<ListAct
             }
             ListAction::CopyName(name) => {
                 ui.copy_text(name);
-                state.set_notice(state.lang.tr().notice_copied);
             }
             ListAction::CopyRegPath(path) => {
                 ui.copy_text(path);
-                state.set_notice(state.lang.tr().notice_copied);
             }
             ListAction::CopyInfo(app) => {
                 ui.copy_text(format_app_info(&app));
-                state.set_notice(state.lang.tr().notice_copied);
             }
         }
     }
