@@ -1,4 +1,4 @@
-"""Draws the app icon: a two-tone bin on a transparent background.
+"""Draws the app icon: a monochrome bin on a transparent background.
 
     python packaging/icon.py      (needs Pillow)
 """
@@ -22,9 +22,10 @@ def draw(size: int) -> Image.Image:
         box = [left * scale, top * scale, right * scale - 1, bottom * scale - 1]
         canvas.rounded_rectangle(box, radius=radius * scale, fill=color)
 
-    rounded(6, 1, 10, 4, 0.9, "#7FA6EC")
-    rounded(1, 3, 15, 5, 1, "#7FA6EC")
-    rounded(3, 6, 13, 15, 1.5, "#3B6FD4")
+    ink = "#67788E"
+    rounded(6, 1, 10, 4, 0.9, ink)
+    rounded(1, 3, 15, 5, 1, ink)
+    rounded(3, 6, 13, 15, 1.5, ink)
     for x in (6, 9):
         rounded(x, 8, x + 1, 13, 0.5, (0, 0, 0, 0))
     return image.resize((size, size), Image.Resampling.LANCZOS)
