@@ -1,9 +1,10 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::time::Instant;
 
-use cpui::{Appearance, Waker};
+use cpui::{Appearance, Bitmap, Waker};
 use rustuninstall_core::{
     AppFingerprint, Confidence, InstalledApp, LeftoverItem, PublisherIndex, RemovalReport,
     SortColumn, SortOrder, UninstallPhase, WaitAction, default_backup_dir, delete_leftovers,
@@ -12,6 +13,7 @@ use rustuninstall_core::{
 };
 
 use crate::i18n::Lang;
+use crate::icons::extract_icons_batch;
 use crate::settings::Settings;
 
 #[derive(Debug, Clone)]
@@ -148,6 +150,7 @@ pub struct AppState {
 
     pub all_apps: Vec<InstalledApp>,
     pub visible_indices: Vec<usize>,
+    pub icons: HashMap<String, Bitmap>,
     pub search_query: String,
     pub focus_search: bool,
     pub selected_id: Option<String>,
@@ -161,6 +164,7 @@ pub struct AppState {
     pub open_info_dialog: bool,
 
     load_rx: Option<Receiver<Vec<InstalledApp>>>,
+    icon_rx: Option<Receiver<Vec<(String, Bitmap)>>>,
     uninstall_rx: Option<Receiver<UninstallJobResult>>,
     delete_rx: Option<Receiver<RemovalReport>>,
 }
@@ -176,6 +180,7 @@ impl AppState {
             sort_order: SortOrder::Asc,
             all_apps: Vec::new(),
             visible_indices: Vec::new(),
+            icons: HashMap::new(),
             search_query: String::new(),
             focus_search: false,
             selected_id: None,
@@ -187,6 +192,7 @@ impl AppState {
             pending_info: None,
             open_info_dialog: false,
             load_rx: None,
+            icon_rx: None,
             uninstall_rx: None,
             delete_rx: None,
         }
@@ -198,11 +204,6 @@ impl AppState {
         self.sort_col = settings.sort_col;
         self.sort_order = settings.sort_order;
         self.scope = settings.scope;
-    }
-
-    pub fn toggle_lang(&mut self) -> Lang {
-        self.lang = self.lang.toggle();
-        self.lang
     }
 
     pub fn cycle_appearance(&mut self) -> Appearance {
@@ -416,6 +417,33 @@ impl AppState {
             self.loading = false;
             self.loading_started_at = None;
             self.load_apps(apps);
+
+            // Extract real Windows app icons in the background for apps not yet cached.
+            let missing: Vec<InstalledApp> = self
+                .all_apps
+                .iter()
+                .filter(|a| !self.icons.contains_key(&a.id))
+                .cloned()
+                .collect();
+            if !missing.is_empty() {
+                let (tx, rx) = mpsc::channel();
+                self.icon_rx = Some(rx);
+                let icon_waker = waker.clone();
+                std::thread::spawn(move || {
+                    let batch = extract_icons_batch(&missing);
+                    let _ = tx.send(batch);
+                    icon_waker.wake();
+                });
+            }
+        }
+
+        if let Some(rx) = &self.icon_rx
+            && let Ok(batch) = rx.try_recv()
+        {
+            self.icon_rx = None;
+            for (id, bmp) in batch {
+                self.icons.insert(id, bmp);
+            }
         }
 
         if let Some(rx) = &self.uninstall_rx

@@ -1807,6 +1807,7 @@ dependencies = [
  "cpui",
  "rustuninstall-core",
  "windows",
+ "windows-sys 0.59.0",
  "winresource",
 ]
 

@@ -18,10 +18,12 @@ impl Default for Lang {
 }
 
 impl Lang {
-    pub fn toggle(self) -> Self {
+    pub const ALL: [Lang; 2] = [Lang::ZhTw, Lang::En];
+
+    pub fn name(self) -> &'static str {
         match self {
-            Lang::ZhTw => Lang::En,
-            Lang::En => Lang::ZhTw,
+            Lang::ZhTw => "繁體中文",
+            Lang::En => "English",
         }
     }
 
@@ -29,20 +31,6 @@ impl Lang {
         match self {
             Lang::ZhTw => Locale::zh_tw(),
             Lang::En => Locale::en(),
-        }
-    }
-
-    pub fn switch_label(self) -> &'static str {
-        match self {
-            Lang::ZhTw => "繁中",
-            Lang::En => "EN",
-        }
-    }
-
-    pub fn switch_tooltip(self) -> &'static str {
-        match self {
-            Lang::ZhTw => "Switch to English",
-            Lang::En => "切換為繁體中文",
         }
     }
 
@@ -258,6 +246,7 @@ pub struct Strings {
     pub notice_no_uninstaller: &'static str,
     pub admin_hint: &'static str,
     pub admin_tooltip: &'static str,
+    pub language: &'static str,
     pub status_ready: &'static str,
 }
 
@@ -316,6 +305,7 @@ const ZH_TW: Strings = Strings {
     notice_no_uninstaller: "此項目沒有官方解除安裝指令，請改用「強制移除」",
     admin_hint: "管理員權限",
     admin_tooltip: "以系統管理員身分執行，可完整移除所有程式與殘留",
+    language: "語言",
     status_ready: "就緒",
 };
 
@@ -374,5 +364,6 @@ const EN: Strings = Strings {
     notice_no_uninstaller: "No official uninstaller found — try Force Removal",
     admin_hint: "Administrator",
     admin_tooltip: "Run as Administrator to completely uninstall all apps and leftovers",
+    language: "Language",
     status_ready: "Ready",
 };

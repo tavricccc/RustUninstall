@@ -143,9 +143,20 @@ pub fn show_app_list(ui: &mut Ui<'_>, state: &mut AppState) {
                     .children_with_response(|ui| {
                         // Name + subtle inline version.
                         ui.row().w_fill().gap(8).children(|ui| {
-                            ui.icon(IconName::Package)
-                                .size(14)
-                                .text_color(theme.muted_foreground);
+                            if let Some(bmp) = state.icons.get(&app.id) {
+                                ui.image(bmp).w(18).h(18);
+                            } else {
+                                ui.row()
+                                    .w(18)
+                                    .h(18)
+                                    .justify_center()
+                                    .items_center()
+                                    .children(|ui| {
+                                        ui.icon(IconName::Package)
+                                            .size(15)
+                                            .text_color(theme.muted_foreground);
+                                    });
+                            }
 
                             ui.text(&app.display_name)
                                 .text_sm()

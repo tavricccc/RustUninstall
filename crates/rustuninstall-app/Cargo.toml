@@ -9,6 +9,7 @@ cpui = "0.4"
 rustuninstall-core = { path = "../rustuninstall-core" }
 
 [target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
 windows.workspace = true
 
 [target.'cfg(windows)'.build-dependencies]

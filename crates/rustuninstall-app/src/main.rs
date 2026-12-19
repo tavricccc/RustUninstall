@@ -2,6 +2,7 @@
 
 mod app_list;
 mod i18n;
+mod icons;
 mod leftovers_view;
 mod palette;
 mod settings;
@@ -11,6 +12,7 @@ mod toolbar;
 
 use cpui::{App, Bitmap, IconName, Key, Options, Shortcut, Ui};
 
+use crate::i18n::Lang;
 use app_list::{FORCE_DIALOG, ListAction, apply_actions, show_app_list, show_force_removal_dialog};
 use leftovers_view::{
     REMOVE_DIALOG, show_busy_view, show_leftovers_view, show_remove_confirm_dialog,
@@ -201,7 +203,6 @@ fn show_status_bar(ui: &mut Ui<'_>, state: &mut AppState) {
     let theme = ui.theme();
     let lang = state.lang;
     let tr = lang.tr();
-    let mut toggle_lang = false;
 
     ui.row().w_fill().h(28).px(16).gap(10).children(|ui| {
         // Left: selected app location > clean app count & total size (never hijacked by notices).
@@ -250,17 +251,31 @@ fn show_status_bar(ui: &mut Ui<'_>, state: &mut AppState) {
             });
         }
 
-        let lang_btn = ui.button(lang.switch_label()).ghost().small().response();
-        ui.tooltip(&lang_btn, lang.switch_tooltip());
-        if lang_btn.clicked() {
-            toggle_lang = true;
-        }
+        show_language_menu(ui, state);
     });
+}
 
-    if toggle_lang {
-        let next = state.toggle_lang();
-        ui.set_locale(next.cpui_locale());
-    }
+fn show_language_menu(ui: &mut Ui<'_>, state: &mut AppState) {
+    let label = state.lang.tr().language;
+    let button = ui
+        .button(label)
+        .ghost()
+        .small()
+        .icon(IconName::Globe)
+        .icon_only()
+        .tooltip(label)
+        .response();
+    ui.with_theme(palette::menu_theme(ui.theme()), |ui| {
+        ui.dropdown_menu(&button).children(|ui| {
+            for lang in Lang::ALL {
+                let item = ui.menu_item(lang.name()).checked(lang == state.lang);
+                if item.clicked() {
+                    state.lang = lang;
+                    ui.set_locale(lang.cpui_locale());
+                }
+            }
+        });
+    });
 }
 
 fn main() -> Result<(), cpui::Error> {
