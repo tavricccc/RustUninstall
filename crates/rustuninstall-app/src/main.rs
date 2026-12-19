@@ -41,7 +41,7 @@ impl App for RustUninstallApp {
         if self.startup_load {
             self.startup_load = false;
             let waker = ui.waker();
-            self.state.refresh_apps(waker, true);
+            self.state.refresh_apps(waker);
         }
 
         handle_keys(ui, &mut self.state);
@@ -60,11 +60,15 @@ impl App for RustUninstallApp {
             ui.column().fill().px(8).children(|ui| match &self.state.view {
                 ViewMode::AppList => show_app_list(ui, &mut self.state),
                 ViewMode::Busy {
-                    app_name, force, ..
+                    app_name,
+                    force,
+                    control,
+                    ..
                 } => {
                     let name = app_name.clone();
                     let is_force = *force;
-                    show_busy_view(ui, &self.state, &name, is_force);
+                    let ctrl = control.clone();
+                    show_busy_view(ui, &self.state, &name, is_force, ctrl.as_ref());
                 }
                 ViewMode::Leftovers(_) => show_leftovers_view(ui, &mut self.state),
             });
@@ -91,7 +95,18 @@ fn handle_keys(ui: &mut Ui<'_>, state: &mut AppState) {
         if ui.key_pressed(Key::Escape) {
             state.view = ViewMode::AppList;
             let waker = ui.waker();
-            state.refresh_apps(waker, true);
+            state.refresh_apps(waker);
+        }
+        return;
+    }
+
+    if let ViewMode::Busy {
+        control: Some(ctrl),
+        ..
+    } = &state.view
+    {
+        if ui.key_pressed(Key::Escape) {
+            ctrl.request_cancel();
         }
         return;
     }
@@ -105,7 +120,7 @@ fn handle_keys(ui: &mut Ui<'_>, state: &mut AppState) {
     }
     if ui.shortcut_pressed(Shortcut::new(Key::F5)) && !state.loading {
         let waker = ui.waker();
-        state.refresh_apps(waker, false);
+        state.refresh_apps(waker);
     }
     if ui.key_pressed(Key::Escape) && !state.search_query.is_empty() {
         state.search_query.clear();

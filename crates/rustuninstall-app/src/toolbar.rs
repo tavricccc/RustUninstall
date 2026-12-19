@@ -101,7 +101,7 @@ pub fn show_header(ui: &mut Ui<'_>, state: &mut AppState) {
 
     if trigger_refresh {
         let waker = ui.waker();
-        state.refresh_apps(waker, false);
+        state.refresh_apps(waker);
     }
 }
 

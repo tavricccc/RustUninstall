@@ -32,5 +32,6 @@ pub use registry::{
     save_reg_backup,
 };
 pub use uninstall::{
-    RemovalReport, UninstallError, UninstallOutcome, delete_leftovers, run_official_uninstaller,
+    RemovalReport, UninstallError, UninstallOutcome, UninstallPhase, WaitAction, delete_leftovers,
+    run_official_uninstaller, run_official_uninstaller_with_wait,
 };

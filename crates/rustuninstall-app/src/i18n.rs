@@ -99,6 +99,13 @@ impl Lang {
         }
     }
 
+    pub fn format_awaiting_removal(self, name: &str) -> String {
+        match self {
+            Lang::ZhTw => format!("等待「{name}」完成解除安裝…"),
+            Lang::En => format!("Waiting for “{name}” to finish uninstalling…"),
+        }
+    }
+
     pub fn format_uninstalling(self, name: &str, force: bool) -> String {
         match (self, force) {
             (Lang::ZhTw, false) => format!("正在解除安裝「{name}」…"),
@@ -225,6 +232,10 @@ pub struct Strings {
     pub empty_search_title: &'static str,
     pub empty_search_desc: &'static str,
     pub uninstalling_desc: &'static str,
+    pub awaiting_removal_desc: &'static str,
+    pub btn_cancel: &'static str,
+    pub btn_back_to_list: &'static str,
+    pub btn_scan_now: &'static str,
     pub force_confirm_desc: &'static str,
     pub force_confirm_btn: &'static str,
 
@@ -240,7 +251,6 @@ pub struct Strings {
     pub confirm_remove_btn: &'static str,
 
     pub notice_copied: &'static str,
-    pub notice_refreshed: &'static str,
     pub notice_no_uninstaller: &'static str,
     pub admin_hint: &'static str,
     pub admin_tooltip: &'static str,
@@ -276,6 +286,10 @@ const ZH_TW: Strings = Strings {
     empty_search_title: "找不到符合的程式",
     empty_search_desc: "試試其他關鍵字，或切換為「全部項目」。",
     uninstalling_desc: "請完成官方解除安裝程式，結束後將自動掃描殘留項目。",
+    awaiting_removal_desc: "尚未偵測到程式移除；若官方視窗仍開啟請先完成操作，若已取消請返回清單。",
+    btn_cancel: "取消",
+    btn_back_to_list: "返回清單",
+    btn_scan_now: "立即掃描殘留",
     force_confirm_desc: "略過官方解除安裝程式，直接掃描此程式的安裝資料夾、捷徑與登錄檔殘留項目供您確認移除。",
     force_confirm_btn: "掃描殘留",
 
@@ -291,7 +305,6 @@ const ZH_TW: Strings = Strings {
     confirm_remove_btn: "確認移除",
 
     notice_copied: "已複製到剪貼簿",
-    notice_refreshed: "已重新整理程式清單",
     notice_no_uninstaller: "此項目沒有官方解除安裝指令，請改用「強制移除」",
     admin_hint: "管理員權限",
     admin_tooltip: "以系統管理員身分執行，可完整移除所有程式與殘留",
@@ -327,6 +340,10 @@ const EN: Strings = Strings {
     empty_search_title: "No matching applications",
     empty_search_desc: "Try another search term, or switch to “All”.",
     uninstalling_desc: "Complete the official uninstaller; leftovers will be scanned automatically when it finishes.",
+    awaiting_removal_desc: "Removal not detected yet. Finish the official uninstaller if it is still open, or go back if you cancelled.",
+    btn_cancel: "Cancel",
+    btn_back_to_list: "Back to List",
+    btn_scan_now: "Scan Leftovers Now",
     force_confirm_desc: "Skips the official uninstaller and scans the install folder, dead shortcuts, and registry entries for review.",
     force_confirm_btn: "Scan Leftovers",
 
@@ -342,7 +359,6 @@ const EN: Strings = Strings {
     confirm_remove_btn: "Remove",
 
     notice_copied: "Copied to clipboard",
-    notice_refreshed: "Application list refreshed",
     notice_no_uninstaller: "No official uninstaller found — try Force Removal",
     admin_hint: "Administrator",
     admin_tooltip: "Run as Administrator to completely uninstall all apps and leftovers",

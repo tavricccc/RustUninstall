@@ -1,11 +1,14 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 use cpui::{Appearance, Waker};
 use rustuninstall_core::{
     AppFingerprint, Confidence, InstalledApp, LeftoverItem, PublisherIndex, RemovalReport,
-    SortColumn, SortOrder, default_backup_dir, delete_leftovers, is_elevated, list_installed_apps,
-    run_official_uninstaller, scan_leftovers, sort_apps,
+    SortColumn, SortOrder, UninstallPhase, WaitAction, default_backup_dir, delete_leftovers,
+    is_elevated, list_installed_apps, run_official_uninstaller_with_wait, scan_leftovers,
+    sort_apps,
 };
 
 use crate::i18n::Lang;
@@ -60,10 +63,65 @@ impl LeftoversState {
     }
 }
 
+#[derive(Debug)]
+pub struct UninstallControl {
+    phase: AtomicU8,
+    cancel: AtomicBool,
+    proceed_now: AtomicBool,
+}
+
+impl UninstallControl {
+    pub fn new() -> Self {
+        Self {
+            phase: AtomicU8::new(0),
+            cancel: AtomicBool::new(false),
+            proceed_now: AtomicBool::new(false),
+        }
+    }
+
+    pub fn phase(&self) -> UninstallPhase {
+        match self.phase.load(Ordering::Relaxed) {
+            1 => UninstallPhase::AwaitingRemoval,
+            _ => UninstallPhase::RunningProcess,
+        }
+    }
+
+    pub fn set_phase(&self, phase: UninstallPhase) -> bool {
+        let val = match phase {
+            UninstallPhase::RunningProcess => 0,
+            UninstallPhase::AwaitingRemoval => 1,
+        };
+        self.phase.swap(val, Ordering::Relaxed) != val
+    }
+
+    pub fn request_cancel(&self) {
+        self.cancel.store(true, Ordering::Relaxed);
+    }
+
+    pub fn request_proceed_now(&self) {
+        self.proceed_now.store(true, Ordering::Relaxed);
+    }
+
+    pub fn poll_action(&self) -> WaitAction {
+        if self.cancel.load(Ordering::Relaxed) {
+            WaitAction::Cancel
+        } else if self.proceed_now.load(Ordering::Relaxed) {
+            WaitAction::ProceedToScan
+        } else {
+            WaitAction::Continue
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum ViewMode {
     AppList,
-    Busy { app_name: String, force: bool, started_at: Instant },
+    Busy {
+        app_name: String,
+        force: bool,
+        started_at: Instant,
+        control: Option<Arc<UninstallControl>>,
+    },
     Leftovers(LeftoversState),
 }
 
@@ -175,8 +233,8 @@ impl AppState {
         self.rebuild_visible();
     }
 
-    /// Triggers background enumeration of all installed apps.
-    pub fn refresh_apps(&mut self, waker: Waker, silent: bool) {
+    /// Triggers background enumeration of all installed apps without overwriting the status bar.
+    pub fn refresh_apps(&mut self, waker: Waker) {
         if self.loading {
             return;
         }
@@ -189,9 +247,6 @@ impl AppState {
             let _ = tx.send(apps);
             waker.wake();
         });
-        if !silent {
-            self.set_notice(self.lang.tr().notice_refreshed);
-        }
     }
 
     pub fn set_sort(&mut self, col: SortColumn) {
@@ -278,10 +333,12 @@ impl AppState {
         let fingerprint = AppFingerprint::capture(&app, &pub_index);
         let app_name = app.display_name.clone();
 
+        let control = (!force).then(|| Arc::new(UninstallControl::new()));
         self.view = ViewMode::Busy {
             app_name: app_name.clone(),
             force,
             started_at: Instant::now(),
+            control: control.clone(),
         };
 
         let (tx, rx) = mpsc::channel();
@@ -295,7 +352,15 @@ impl AppState {
                     leftovers,
                 }
             } else {
-                match run_official_uninstaller(&app, false) {
+                let ctrl = control.expect("control present for standard uninstall");
+                let tick_waker = waker.clone();
+                match run_official_uninstaller_with_wait(&app, false, |phase| {
+                    if ctrl.set_phase(phase) {
+                        tick_waker.wake();
+                    }
+                    ctrl.poll_action()
+                }) {
+                    Ok(outcome) if outcome.cancelled => UninstallJobResult::Cancelled,
                     Ok(_) => {
                         let leftovers = scan_leftovers(&fingerprint, false);
                         UninstallJobResult::Scanned {
@@ -327,6 +392,7 @@ impl AppState {
             app_name: app_name.clone(),
             force: true,
             started_at: Instant::now(),
+            control: None,
         };
 
         let (tx, rx) = mpsc::channel();
@@ -363,7 +429,7 @@ impl AppState {
                     if leftovers.is_empty() {
                         self.view = ViewMode::AppList;
                         self.set_notice(self.lang.format_no_leftovers(&app_name));
-                        self.refresh_apps(waker.clone(), true);
+                        self.refresh_apps(waker.clone());
                     } else {
                         self.view = ViewMode::Leftovers(LeftoversState {
                             app_name,
@@ -374,6 +440,7 @@ impl AppState {
                 }
                 UninstallJobResult::Cancelled => {
                     self.view = ViewMode::AppList;
+                    self.refresh_apps(waker.clone());
                 }
                 UninstallJobResult::Failed(err) => {
                     self.view = ViewMode::AppList;
@@ -393,7 +460,7 @@ impl AppState {
                 report.failed.len(),
                 report.backup_path.is_some(),
             ));
-            self.refresh_apps(waker, true);
+            self.refresh_apps(waker);
         }
 
         self.is_busy()

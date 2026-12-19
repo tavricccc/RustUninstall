@@ -2,12 +2,14 @@
 //! reclaimable size, Recycle Bin / Permanent toggle, automatic `.reg` backup note, and safe
 //! confirmation dialog.
 
+use std::sync::Arc;
+
 use cpui::{Align, IconName, Rect, Ui};
-use rustuninstall_core::{Confidence, LeftoverKind, format_bytes};
+use rustuninstall_core::{Confidence, LeftoverKind, UninstallPhase, format_bytes};
 
 use crate::app_list::{CONTENT_PX, card, hairline};
 use crate::palette::medium_confidence_color;
-use crate::state::{AppState, ViewMode};
+use crate::state::{AppState, UninstallControl, ViewMode};
 
 pub const REMOVE_DIALOG: &str = "confirm_leftover_removal";
 const ROW_H: f32 = 32.0;
@@ -17,9 +19,17 @@ enum ReviewRow {
     Item(usize),
 }
 
-pub fn show_busy_view(ui: &mut Ui<'_>, state: &AppState, app_name: &str, force: bool) {
+pub fn show_busy_view(
+    ui: &mut Ui<'_>,
+    state: &AppState,
+    app_name: &str,
+    force: bool,
+    control: Option<&Arc<UninstallControl>>,
+) {
     let lang = state.lang;
     let tr = lang.tr();
+    let awaiting = control.is_some_and(|c| c.phase() == UninstallPhase::AwaitingRemoval);
+
     card(ui, |ui| {
         ui.column()
             .fill()
@@ -28,10 +38,34 @@ pub fn show_busy_view(ui: &mut Ui<'_>, state: &AppState, app_name: &str, force: 
             .gap(10)
             .children(|ui| {
                 ui.spinner();
-                ui.text(lang.format_uninstalling(app_name, force))
-                    .font_medium();
+                let title = if awaiting {
+                    lang.format_awaiting_removal(app_name)
+                } else {
+                    lang.format_uninstalling(app_name, force)
+                };
+                ui.text(title).font_medium();
                 if !force {
-                    ui.text(tr.uninstalling_desc).text_sm().muted();
+                    let desc = if awaiting {
+                        tr.awaiting_removal_desc
+                    } else {
+                        tr.uninstalling_desc
+                    };
+                    ui.text(desc).text_sm().muted();
+                }
+                if let Some(ctrl) = control {
+                    ui.row().pt(8).gap(8).children(|ui| {
+                        let cancel_label = if awaiting {
+                            tr.btn_back_to_list
+                        } else {
+                            tr.btn_cancel
+                        };
+                        if ui.button(cancel_label).outline().small().clicked() {
+                            ctrl.request_cancel();
+                        }
+                        if ui.button(tr.btn_scan_now).ghost().small().clicked() {
+                            ctrl.request_proceed_now();
+                        }
+                    });
                 }
             });
     });
@@ -223,7 +257,7 @@ pub fn show_leftovers_view(ui: &mut Ui<'_>, state: &mut AppState) {
     if do_skip {
         state.view = ViewMode::AppList;
         let waker = ui.waker();
-        state.refresh_apps(waker, true);
+        state.refresh_apps(waker);
     } else if do_confirm {
         ui.open_dialog(REMOVE_DIALOG);
     }
